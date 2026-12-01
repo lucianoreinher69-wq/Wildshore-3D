@@ -824,7 +824,7 @@ document.addEventListener('pointerdown',e=>{
 },true);
 document.addEventListener('pointermove',e=>{
  if(e.pointerId===mainPointerId){e.preventDefault();steerAt(e.clientX,e.clientY)}
- if(e.pointerId===raftDrivePointer){e.preventDefault();steerRaftDriveAt(e.clientX,e.clientY);if(Math.hypot(raftDrive.x,raftDrive.z)>.08)raftStopTap=false}
+ if(e.pointerId===raftDrivePointer){e.preventDefault();steerRaftDriveAt(e.clientX,e.clientY)}
 },{capture:true,passive:false});
 function finishAnalogPointer(e){
  if(e.pointerId===mainPointerId){mainPointerId=null;stopMove()}
