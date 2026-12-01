@@ -800,39 +800,32 @@ function setMove(x,z){const n=Math.hypot(x,z);if(n>1){x/=n;z/=n}move.x=x;move.z=
 function steerAt(x,y){const r=pad.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,max=r.width*.34;let dx=x-cx,dy=y-cy,len=Math.hypot(dx,dy);if(len>max){dx=dx/len*max;dy=dy/len*max}stick.style.transform='translate('+dx+'px,'+dy+'px)';let nx=dx/max,ny=dy/max;const dead=.08;if(Math.abs(nx)<dead)nx=0;if(Math.abs(ny)<dead)ny=0;setMove(-nx,-ny)}
 function stopMove(){stickPointer=null;activeTouch=null;mainStickEngaged=false;setMove(0,0);stick.style.transform='translate(0px,0px)'}
 let mainPointerId=null,raftStopTap=false;
-pad.addEventListener('pointerdown',e=>{
- if(hudEditing||mainPointerId!==null)return;
- e.preventDefault();mainPointerId=e.pointerId;mainStickEngaged=true;activeTouch=e.pointerId;stickPointer=e.pointerId;
- try{pad.setPointerCapture(e.pointerId)}catch(_){}
- steerAt(e.clientX,e.clientY);
-},{passive:false});
-pad.addEventListener('pointermove',e=>{if(e.pointerId===mainPointerId){e.preventDefault();steerAt(e.clientX,e.clientY)}},{passive:false});
-function finishMainPointer(e){if(e.pointerId===mainPointerId){mainPointerId=null;stopMove()}}
-window.addEventListener('pointerup',finishMainPointer,true);
-window.addEventListener('pointercancel',finishMainPointer,true);
-pad.addEventListener('lostpointercapture',()=>{if(mainPointerId!==null){mainPointerId=null;stopMove()}});
-raftPad.addEventListener('pointerdown',e=>{
- if(hudEditing||!state.onRaft||raftDrivePointer!==null)return;
- e.preventDefault();raftDrivePointer=e.pointerId;raftDriveEngaged=true;
- raftStopTap=raftAutoPilot;
- raftAutoPilot=false;
- if(raftStopTap){raftAutoDirection.set(0,0);raftDrive.x=raftDrive.z=0;if(raftGroup&&raftGroup.userData.velocity)raftGroup.userData.velocity.set(0,0)}
- else{raftAutoDirection.set(0,0);steerRaftDriveAt(e.clientX,e.clientY)}
- try{raftPad.setPointerCapture(e.pointerId)}catch(_){}
-},{passive:false});
-raftPad.addEventListener('pointermove',e=>{
- if(e.pointerId!==raftDrivePointer)return;
- e.preventDefault();steerRaftDriveAt(e.clientX,e.clientY);
- if(Math.hypot(raftDrive.x,raftDrive.z)>.08)raftStopTap=false;
-},{passive:false});
-function finishRaftPointer(e){
- if(e.pointerId!==raftDrivePointer)return;
- const keepStopped=raftStopTap;raftStopTap=false;stopRaftDrive(keepStopped);
+function pointInside(el,x,y){const r=el.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom}
+document.addEventListener('pointerdown',e=>{
+ if(hudEditing)return;
+ if(pointInside(pad,e.clientX,e.clientY)&&mainPointerId===null){
+  e.preventDefault();e.stopPropagation();mainPointerId=e.pointerId;mainStickEngaged=true;activeTouch=e.pointerId;stickPointer=e.pointerId;
+  try{pad.setPointerCapture(e.pointerId)}catch(_){}steerAt(e.clientX,e.clientY);return;
+ }
+ if(state.onRaft&&pointInside(raftPad,e.clientX,e.clientY)&&raftDrivePointer===null){
+  e.preventDefault();e.stopPropagation();raftDrivePointer=e.pointerId;raftDriveEngaged=true;
+  raftStopTap=raftAutoPilot;raftAutoPilot=false;
+  if(raftStopTap){raftAutoDirection.set(0,0);raftDrive.x=raftDrive.z=0;if(raftGroup&&raftGroup.userData.velocity)raftGroup.userData.velocity.set(0,0)}
+  else{raftAutoDirection.set(0,0);steerRaftDriveAt(e.clientX,e.clientY)}
+  try{raftPad.setPointerCapture(e.pointerId)}catch(_){}return;
+ }
+},true);
+document.addEventListener('pointermove',e=>{
+ if(e.pointerId===mainPointerId){e.preventDefault();steerAt(e.clientX,e.clientY)}
+ if(e.pointerId===raftDrivePointer){e.preventDefault();steerRaftDriveAt(e.clientX,e.clientY);if(Math.hypot(raftDrive.x,raftDrive.z)>.08)raftStopTap=false}
+},{capture:true,passive:false});
+function finishAnalogPointer(e){
+ if(e.pointerId===mainPointerId){mainPointerId=null;stopMove()}
+ if(e.pointerId===raftDrivePointer){const keepStopped=raftStopTap;raftStopTap=false;stopRaftDrive(keepStopped)}
 }
-window.addEventListener('pointerup',finishRaftPointer,true);
-window.addEventListener('pointercancel',finishRaftPointer,true);
-raftPad.addEventListener('lostpointercapture',()=>{if(raftDrivePointer!==null){const keepStopped=raftStopTap;raftStopTap=false;stopRaftDrive(keepStopped)}});
-
+document.addEventListener('pointerup',finishAnalogPointer,true);
+document.addEventListener('pointercancel',finishAnalogPointer,true);
+document.addEventListener('lostpointercapture',finishAnalogPointer,true);
 const cameraPad=$("cameraPad");let cameraTouch=null,cameraPointer=null,lastCamX=0,lastCamY=0;function cameraStart(x,y,id){cameraTouch=id;lastCamX=x;lastCamY=y}function cameraMove(x,y){const dx=x-lastCamX,dy=y-lastCamY;lastCamX=x;lastCamY=y;cameraYaw-=dx*.008;cameraPitch=Math.max(-1.05,Math.min(1.15,cameraPitch-dy*.008))}function cameraStop(){cameraTouch=null;cameraPointer=null}cameraPad.addEventListener("pointerdown",e=>{if(e.target.closest("#pad")||e.target.closest("#raftPad"))return;e.preventDefault();if(cameraPointer!==null)return;cameraPointer=e.pointerId;try{cameraPad.setPointerCapture(e.pointerId)}catch(_){}cameraStart(e.clientX,e.clientY,e.pointerId)},{passive:false});cameraPad.addEventListener("pointermove",e=>{if(e.pointerId===cameraPointer){e.preventDefault();cameraMove(e.clientX,e.clientY)}},{passive:false});function finishCameraPointer(e){if(e.pointerId===cameraPointer)cameraStop()}window.addEventListener("pointerup",finishCameraPointer,true);window.addEventListener("pointercancel",finishCameraPointer,true);window.addEventListener('blur',()=>{if(mainPointerId!==null){mainPointerId=null;stopMove()}if(raftDriveEngaged){const keepStopped=raftStopTap;raftStopTap=false;stopRaftDrive(keepStopped)}});
 const keys={};function updateKeys(){if('ontouchstart' in window&&activeTouch!==null)return;setMove((keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0))}
 window.addEventListener('keydown',e=>{if(['w','a','s','d','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){keys[e.key]=true;updateKeys()}});
