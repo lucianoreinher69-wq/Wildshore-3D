@@ -790,7 +790,42 @@ const chestItemKeys=['wood','stone','fiber','fruit','coconut','rawWater','cleanW
 function buildHousePart(){if(state.houseStage>=3&&state.houseIsland===islandIndex){say('Sua casa já está completa nesta ilha!');return}if(state.houseStage&&state.houseIsland!==islandIndex){say('Você já começou uma casa em outra ilha.');return}let step=Number(state.houseBuildStep)|| (state.houseStage>=3?6:state.houseStage===2?5:state.houseStage===1?1:0);if(step>=6){state.houseStage=3;say('Sua casa já está completa!');return}const costs=[{wood:4,fiber:2,label:'piso'},{wood:2,fiber:1,label:'parede dos fundos'},{wood:2,fiber:1,label:'parede frontal'},{wood:2,fiber:1,label:'parede lateral esquerda'},{wood:2,fiber:1,label:'parede lateral direita'},{wood:4,fiber:4,label:'telhado'}],cost=costs[step];if(state.wood<cost.wood||state.fiber<cost.fiber){say('Para '+cost.label+' precisa de '+cost.wood+' madeiras e '+cost.fiber+' fibras.');return}state.wood-=cost.wood;state.fiber-=cost.fiber;if(!step){state.houseIsland=islandIndex;state.houseX=Math.max(-16,Math.min(16,player.position.x+3));state.houseZ=Math.max(-16,Math.min(16,player.position.z));}if(state.equippedTool==='hammer')playToolAction('build');state.houseBuildStep=step+1;state.houseStage=step+1>=6?3:step+1===1?1:2;createHouse();saveSilent();updateUI();say(['Piso construído!','Parede dos fundos pronta!','Parede frontal pronta!','Parede lateral esquerda pronta!','Parede lateral direita pronta!','Telhado instalado! Casa completa!'][step]);}
 $('houseBtn').onclick=buildHousePart
 function buildRaft(){if(state.wood<8||state.fiber<3){say('Jangada exige 8 madeiras e 3 fibras.');return}state.wood-=8;state.fiber-=3;if(state.equippedTool==='hammer')playToolAction('build');const raftData={island:islandIndex,x:placementPoint?placementPoint.x:player.position.x+Math.sin(player.rotation.y)*3.4,z:placementPoint?placementPoint.z:player.position.z+Math.cos(player.rotation.y)*3.4};(state.rafts||(state.rafts=[])).push(raftData);state.raft=true;state.onRaft=false;createRaftModel(raftData);saveSilent();say('Jangada construída! Aproxime-se e toque em Embarcar.');updateUI()}$('raft').onclick=buildRaft;
-$('board').onclick=()=>{if(!state.raft||!raftGroup){say('Construa uma jangada primeiro.');return}if(state.onRaft){const shoreDistance=coastalPlayerShoreDistance(raftGroup.position.x,raftGroup.position.z);if(shoreDistance>7.5){say('Aproxime a jangada da faixa de areia para desembarcar.');return}const radial=Math.hypot(raftGroup.position.x,raftGroup.position.z)||1,exitX=raftGroup.position.x/ radial,exitZ=raftGroup.position.z/radial;state.onRaft=false;raftAutoPilot=false;raftAutoDirection.set(0,0);raftDriveEngaged=false;raftDrive.x=raftDrive.z=0;move.x=move.z=0;raftPlayerOffset.set(0,0);const landingX=raftGroup.position.x-exitX*2.1,landingZ=raftGroup.position.z-exitZ*2.1;player.position.set(landingX,.15+islandTerrainHeight(landingX,landingZ),landingZ);player.rotation.x=player.rotation.z=0;if(raftGroup.userData.velocity)raftGroup.userData.velocity.set(0,0);say('Você desembarcou na praia!')}else{const d=Math.hypot(player.position.x-raftGroup.position.x,player.position.z-raftGroup.position.z);if(d>5.5){say('Chegue perto da jangada para embarcar.');return}state.onRaft=true;raftAutoPilot=false;raftAutoDirection.set(0,0);raftDriveEngaged=false;raftDrive.x=raftDrive.z=0;move.x=move.z=0;raftPlayerOffset.set(0,0);raftGroup.userData.velocity=new THREE.Vector2();player.position.set(raftGroup.position.x,raftGroup.position.y+.55,raftGroup.position.z);raftGroup.rotation.y=player.rotation.y;say('Você embarcou! Use o analógico para navegar.')}saveSilent();updateUI()};
+$('board').onclick=()=>{
+ if(!state.raft||!raftGroup){say('Construa uma jangada primeiro.');return}
+ if(state.onRaft){
+  const shoreDistance=coastalPlayerShoreDistance(raftGroup.position.x,raftGroup.position.z);
+  if(shoreDistance>7.5){say('Aproxime a jangada da faixa de areia para desembarcar.');return}
+  // Encontra a direção perpendicular à costa, apontando da jangada para o centro da ilha.
+  const profiles=[[1.48,.78],[.78,1.42],[1.38,.82],[.92,1.3],[1.42,.86],[.82,1.46]],profile=profiles[islandIndex]||profiles[0];
+  let dirX=-raftGroup.position.x/(profile[0]*profile[0]),dirZ=-raftGroup.position.z/(profile[1]*profile[1]),dirLen=Math.hypot(dirX,dirZ);
+  if(dirLen<.001){dirX=-Math.sin(raftGroup.rotation.y);dirZ=-Math.cos(raftGroup.rotation.y);dirLen=Math.hypot(dirX,dirZ)||1}
+  dirX/=dirLen;dirZ/=dirLen;
+  // Mede a borda real da jangada e de todas as extensões no sentido do desembarque.
+  const yaw=raftGroup.rotation.y||0,localDirX=dirX*Math.cos(yaw)-dirZ*Math.sin(yaw),localDirZ=dirX*Math.sin(yaw)+dirZ*Math.cos(yaw);
+  let deckEdge=0;
+  for(const r of raftDeckRects()){
+   const a=Number(r.rot)||0,ca=Math.cos(a),sa=Math.sin(a),cx=Number(r.x)||0,cz=Number(r.z)||0;
+   const centerProjection=localDirX*cx+localDirZ*cz;
+   const halfProjection=Math.abs(localDirX*ca-localDirZ*sa)*r.hw+Math.abs(localDirX*sa+localDirZ*ca)*r.hz;
+   deckEdge=Math.max(deckEdge,centerProjection+halfProjection);
+  }
+  let landingX=raftGroup.position.x+dirX*(deckEdge+.85),landingZ=raftGroup.position.z+dirZ*(deckEdge+.85);
+  // Se a primeira posição ainda estiver na água, avança até alcançar terreno firme.
+  for(let step=0;step<24&&coastalPlayerShoreDistance(landingX,landingZ)>-.35;step++){
+   landingX+=dirX*.5;landingZ+=dirZ*.5;
+  }
+  if(coastalPlayerShoreDistance(landingX,landingZ)>-.35){say('Aproxime mais a jangada da areia para desembarcar.');return}
+  state.onRaft=false;raftAutoPilot=false;raftAutoDirection.set(0,0);raftDriveEngaged=false;raftDrive.x=raftDrive.z=0;move.x=move.z=0;raftPlayerOffset.set(0,0);
+  player.position.set(landingX,.15+islandTerrainHeight(landingX,landingZ),landingZ);player.rotation.x=player.rotation.z=0;
+  if(raftGroup.userData.velocity)raftGroup.userData.velocity.set(0,0);
+  say('Você desembarcou na praia!');
+ }else{
+  const d=Math.hypot(player.position.x-raftGroup.position.x,player.position.z-raftGroup.position.z);
+  if(d>5.5){say('Chegue perto da jangada para embarcar.');return}
+  state.onRaft=true;raftAutoPilot=false;raftAutoDirection.set(0,0);raftDriveEngaged=false;raftDrive.x=raftDrive.z=0;move.x=move.z=0;raftPlayerOffset.set(0,0);raftGroup.userData.velocity=new THREE.Vector2();player.position.set(raftGroup.position.x,raftGroup.position.y+.55,raftGroup.position.z);raftGroup.rotation.y=player.rotation.y;say('Você embarcou! Use o analógico para navegar.')
+ }
+ saveSilent();updateUI()
+};
 $('islandBtn').onclick=()=>{if(!state.raft){say('Construa uma jangada primeiro.');return}islandIndex=(islandIndex+1)%islands.length;state.island=islandIndex;state.x=state.z=0;buildIsland();say('Você chegou a '+islands[islandIndex]);updateUI()};
 $('save').onclick=save;$('sound').onclick=()=>say('Áudio ambiente ainda não está disponível nesta versão.');
 $('settingsBtn').onclick=()=>{$('settingsPanel').classList.toggle('hidden');$('cameraMode').value=state.cameraMode||'third'};$('fpsLimit').onchange=e=>{setFpsLimit(e.target.value);say('Limite de desempenho ajustado para '+fpsLimit+' FPS. Em telas de 60 Hz, o máximo visível continua sendo 60 FPS.')};$('closeSettings').onclick=()=>$('settingsPanel').classList.add('hidden');$('save').onclick=save;$('cameraMode').onchange=e=>{state.cameraMode=e.target.value==='first'?'first':'third';saveSilent();say(state.cameraMode==='first'?'Câmera em primeira pessoa':'Câmera em terceira pessoa')};
